@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# 环境变量与密钥（切勿提交）
+.env
+.env.*
+!.env.example
+
+# 本地向量库与上传文件（含个人简历，切勿提交）
+backend/data/chroma/
+backend/data/raw/
+
+# Node
+node_modules/
+dist/
+build.log
+
+# 日志与临时文件
+*.log
+*.tmp
+
+# IDE / 系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# 前端构建产物
+frontend/dist/
+
+# CodeBuddy 工作目录（项目内部数据，非代码）
+.codebuddy/

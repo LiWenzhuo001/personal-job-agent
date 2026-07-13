@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: #1f2937;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #dbeafe 0%, transparent 55%),
+    radial-gradient(1000px 500px at 110% 10%, #e0e7ff 0%, transparent 50%),
+    #f5f7fa;
+}
+
+@layer utilities {
+  .glass {
+    background: rgba(255, 255, 255, 0.6);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+  }
+  .glass-strong {
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.35);
+    border-radius: 9999px;
+  }
+}
+
+/* 简历 markdown 预览排版 */
+.resume-md h1 {
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  margin: 4px 0 12px;
+}
+.resume-md h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e40af;
+  border-left: 4px solid #2563eb;
+  padding-left: 8px;
+  margin: 14px 0 6px;
+}
+.resume-md h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 10px 0 4px;
+}
+.resume-md ul {
+  list-style: disc;
+  padding-left: 20px;
+  margin: 4px 0;
+}
+.resume-md li {
+  margin: 2px 0;
+}
+.resume-md p {
+  margin: 4px 0;
+  line-height: 1.6;
+}
+
+/* 聊天区 Markdown 排版 */
+.chat-md h1 { font-size: 20px; font-weight: 700; margin: 12px 0 6px; }
+.chat-md h2 { font-size: 17px; font-weight: 600; margin: 10px 0 4px; color: #1e40af; }
+.chat-md h3 { font-size: 15px; font-weight: 600; margin: 8px 0 4px; }
+.chat-md p { margin: 4px 0; line-height: 1.7; }
+.chat-md ul,
+.chat-md ol { padding-left: 20px; margin: 4px 0; }
+.chat-md li { margin: 2px 0; }
+.chat-md strong { color: #1e40af; font-weight: 600; }
+.chat-md code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.9em;
+  font-family: "Fira Code", "JetBrains Mono", monospace;
+}
+.chat-md pre {
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 8px 0;
+  font-size: 0.85em;
+}
+.chat-md pre code { background: transparent; padding: 0; color: inherit; }
+.chat-md blockquote {
+  border-left: 3px solid #93c5fd;
+  padding-left: 12px;
+  margin: 8px 0;
+  color: #475569;
+}
+.chat-md hr { border: none; border-top: 1px solid #e2e8f0; margin: 12px 0; }
+.chat-md table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+.chat-md th,
+.chat-md td { border: 1px solid #e2e8f0; padding: 6px 10px; text-align: left; }
+.chat-md th { background: #f1f5f9; font-weight: 600; }
