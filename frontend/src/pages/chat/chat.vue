@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import Icon from '../../components/Icon.vue'
 import RoleSwitcher from '../../components/RoleSwitcher.vue'
 import KnowledgeManager from '../../components/KnowledgeManager.vue'
 import ChatPanel from '../../components/ChatPanel.vue'
 
+const router = useRouter()
 const role = ref('project_manager')
 const showKB = ref(false)
 const chatRef = ref<InstanceType<typeof ChatPanel>>()
@@ -17,7 +19,7 @@ const suggestions = [
 ]
 const ask = (q: string) => chatRef.value?.send(q)
 
-const goResume = () => uni.switchTab({ url: '/pages/resume/resume' })
+const goResume = () => router.push('/resume')
 </script>
 
 <template>

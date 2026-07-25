@@ -1,39 +1,35 @@
-// uni-app 适配的 API 客户端
-// - 普通请求 / 文件上传用 uni.request / uni.uploadFile
-// - 流式对话在 H5（浏览器）下直接用 fetch + ReadableStream 解析 SSE
+// 纯 Web API 客户端（fetch 实现）
+// - 普通请求 / 文件上传用 fetch + FormData
+// - 流式对话用 fetch + ReadableStream 解析 SSE
 // 所有请求走相对路径 /api，由 vite dev proxy 或 nginx 转发到后端。
 
 const BASE = '/api'
 
-interface UniResponse<T = any> {
+interface ApiResponse<T = any> {
   code: number
   data: T
   message?: string
 }
 
-function request<T = any>(
+async function request<T = any>(
   url: string,
   method: 'GET' | 'POST' | 'DELETE' | 'PUT' = 'GET',
   data?: any,
-): Promise<UniResponse<T>> {
-  return new Promise((resolve, reject) => {
-    uni.request({
-      url: BASE + url,
-      method,
-      data,
-      header: { 'Content-Type': 'application/json' },
-      success: (res) => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data as UniResponse<T>)
-        } else {
-          const detail =
-            (res.data as any)?.detail || `HTTP ${res.statusCode}`
-          reject(new Error(detail))
-        }
-      },
-      fail: (err) => reject(new Error(err.errMsg || '网络错误')),
-    })
+): Promise<ApiResponse<T>> {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: data !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: data !== undefined ? JSON.stringify(data) : undefined,
   })
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      const j = await res.json()
+      detail = j?.detail || detail
+    } catch {}
+    throw new Error(detail)
+  }
+  return res.json()
 }
 
 // ---------- 知识库 ----------
@@ -46,26 +42,19 @@ export interface KBFileInfo {
   created_at: string
 }
 
-export const uploadKB = (filePath: string) =>
-  new Promise<UniResponse<KBFileInfo>>((resolve, reject) => {
-    uni.uploadFile({
-      url: BASE + '/kb/upload',
-      filePath,
-      name: 'file',
-      success: (res) => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(JSON.parse(res.data))
-        } else {
-          let detail = `HTTP ${res.statusCode}`
-          try {
-            detail = JSON.parse(res.data).detail || detail
-          } catch {}
-          reject(new Error(detail))
-        }
-      },
-      fail: (err) => reject(new Error(err.errMsg || '上传失败')),
-    })
-  })
+export const uploadKB = async (file: File): Promise<ApiResponse<KBFileInfo>> => {
+  const fd = new FormData()
+  fd.append('file', file)
+  const res = await fetch(BASE + '/kb/upload', { method: 'POST', body: fd })
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`
+    try {
+      detail = (await res.json())?.detail || detail
+    } catch {}
+    throw new Error(detail)
+  }
+  return res.json()
+}
 
 export const listKB = () => request<KBFileInfo[]>('/kb/files')
 export const deleteKB = (id: string) => request(`/kb/files/${id}`, 'DELETE')
@@ -78,24 +67,18 @@ export interface ResumeData {
 export const generateResume = (payload: any) =>
   request<ResumeData>('/resume/generate', 'POST', payload)
 
-export const exportResume = (payload: { markdown: string; target_role?: string }, format: string) =>
-  new Promise<ArrayBuffer>((resolve, reject) => {
-    uni.request({
-      url: `${BASE}/resume/export?format=${format}`,
-      method: 'POST',
-      data: payload,
-      responseType: 'arraybuffer',
-      header: { 'Content-Type': 'application/json' },
-      success: (res) => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data as ArrayBuffer)
-        } else {
-          reject(new Error(`HTTP ${res.statusCode}`))
-        }
-      },
-      fail: (err) => reject(new Error(err.errMsg || '导出失败')),
-    })
+export const exportResume = async (
+  payload: { markdown: string; target_role?: string },
+  format: string,
+): Promise<ArrayBuffer> => {
+  const res = await fetch(`${BASE}/resume/export?format=${format}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.arrayBuffer()
+}
 
 // ---------- 会话 ----------
 export const createSession = () => request('/chat/sessions', 'POST')

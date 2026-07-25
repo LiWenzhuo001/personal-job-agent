@@ -1,21 +1,11 @@
 import { defineConfig } from 'vite'
-import uniModule from '@dcloudio/vite-plugin-uni'
+import vue from '@vitejs/plugin-vue'
 import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
 
-// 兼容不同版本/打包形态的导出：
-// 常规版本 default 即插件函数；部分 alpha 版本把它包在 default.default 上。
-function resolveUni(mod: unknown): () => any {
-  const m = mod as any
-  if (typeof m === 'function') return m
-  if (m?.default && typeof m.default === 'function') return m.default
-  if (m?.default?.default && typeof m.default.default === 'function') return m.default.default
-  return m
-}
-const uni = resolveUni(uniModule)
-
 export default defineConfig({
-  plugins: [uni()],
+  plugins: [vue()],
+  // 内联 postcss 与 postcss.config.js 等价，作为双保险保留（此前 uni 管线不加载 postcss.config.js 的教训）
   css: {
     postcss: {
       plugins: [

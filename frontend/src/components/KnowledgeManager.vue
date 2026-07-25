@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import Icon from './Icon.vue'
 import { uploadKB, listKB, deleteKB } from '../api/client'
+import { showToast } from '../utils/toast'
 
 interface KBFile {
   id: string
@@ -14,6 +15,7 @@ interface KBFile {
 
 const files = ref<KBFile[]>([])
 const uploading = ref(false)
+const fileInput = ref<HTMLInputElement>()
 
 const load = async () => {
   const { data } = await listKB()
@@ -22,27 +24,22 @@ const load = async () => {
 
 const totalChunks = computed(() => files.value.reduce((n, f) => n + (f.chunks || 0), 0))
 
-const onPick = () => {
-  // uni.chooseFile 在 H5 下弹出系统文件选择框
-  uni.chooseFile({
-    count: 1,
-    extension: ['.pdf', '.docx', '.txt', '.md'],
-    success: async (res: any) => {
-      const f = res.tempFiles?.[0] || res.tempFilePaths?.[0]
-      if (!f) return
-      uploading.value = true
-      try {
-        // H5: tempFiles[i].path 为本地路径；小程序需用 tempFilePaths
-        const filePath = f.path || res.tempFilePaths[0]
-        await uploadKB(filePath)
-        await load()
-      } catch (err: any) {
-        uni.showToast({ title: `上传失败：${err?.message || '未知错误'}`, icon: 'none' })
-      } finally {
-        uploading.value = false
-      }
-    },
-  })
+const onPick = () => fileInput.value?.click()
+
+const onChange = async () => {
+  const file = fileInput.value?.files?.[0]
+  if (!file) return
+  uploading.value = true
+  try {
+    await uploadKB(file)
+    await load()
+  } catch (err: any) {
+    showToast(`上传失败：${err?.message || '未知错误'}`)
+  } finally {
+    uploading.value = false
+    // 清空 value，允许重选同一文件再次触发 change
+    if (fileInput.value) fileInput.value.value = ''
+  }
 }
 
 const onDelete = async (id: string) => {
@@ -57,6 +54,13 @@ onMounted(load)
 
 <template>
   <div class="flex flex-col h-full">
+    <input
+      ref="fileInput"
+      type="file"
+      accept=".pdf,.docx,.txt,.md"
+      class="hidden"
+      @change="onChange"
+    />
     <div class="flex items-center justify-between mb-3">
       <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-faint flex items-center gap-1.5">
         <Icon name="folder-open" :size="13" class="text-brand-500" /> 我的知识库

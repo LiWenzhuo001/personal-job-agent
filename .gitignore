@@ -42,3 +42,6 @@ frontend/dist/
 
 # Vite 时间戳配置缓存（构建时自动生成，非代码）
 frontend/vite.config.ts.timestamp-*
+
+# 迁移前物理备份（本地回滚用，勿提交）
+.backup-pre-uni-removal/

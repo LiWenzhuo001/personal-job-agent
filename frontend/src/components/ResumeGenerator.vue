@@ -4,6 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import Icon from './Icon.vue'
 import { generateResume, exportResume } from '../api/client'
+import { showToast } from '../utils/toast'
 
 const form = ref({
   target_role: '',
@@ -30,7 +31,7 @@ const generate = async () => {
     const { data } = await generateResume(form.value)
     markdown.value = data.markdown
   } catch (err: any) {
-    uni.showToast({ title: '简历生成失败，请检查后端与知识库', icon: 'none' })
+    showToast('简历生成失败，请检查后端与知识库')
   } finally {
     generating.value = false
   }
@@ -45,10 +46,12 @@ const exportFile = async (fmt: 'docx' | 'pdf') => {
     const a = document.createElement('a')
     a.href = url
     a.download = `简历_${form.value.target_role}.${fmt}`
+    document.body.appendChild(a)
     a.click()
+    document.body.removeChild(a)
     URL.revokeObjectURL(url)
   } catch (err: any) {
-    uni.showToast({ title: '导出失败，请重试', icon: 'none' })
+    showToast('导出失败，请重试')
   }
 }
 

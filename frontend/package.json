@@ -4,28 +4,20 @@
   "version": "1.1.0",
   "type": "module",
   "scripts": {
-    "dev:h5": "uni",
-    "build:h5": "uni build -p h5",
-    "dev": "uni",
-    "build": "uni build -p h5",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "type-check": "vue-tsc --noEmit"
   },
   "dependencies": {
-    "@dcloudio/uni-app": "3.0.0-alpha-5020120260710001",
-    "@dcloudio/uni-components": "3.0.0-alpha-5020120260710001",
-    "@dcloudio/uni-h5": "3.0.0-alpha-5020120260710001",
-    "@dcloudio/uni-mp-vue": "3.0.0-alpha-5020120260710001",
     "@types/dompurify": "^3.0.5",
     "dompurify": "^3.4.12",
     "marked": "^18.0.6",
-    "vue": "^3.4.38"
+    "vue": "^3.4.38",
+    "vue-router": "^4.4.5"
   },
   "devDependencies": {
-    "@dcloudio/types": "^3.4.8",
-    "@dcloudio/uni-automator": "3.0.0-alpha-5020120260710001",
-    "@dcloudio/uni-cli-shared": "3.0.0-alpha-5020120260710001",
-    "@dcloudio/uni-stacktracey": "3.0.0-alpha-5020120260710001",
-    "@dcloudio/vite-plugin-uni": "3.0.0-alpha-5020120260710001",
+    "@vitejs/plugin-vue": "^5.2.4",
     "autoprefixer": "^10.5.2",
     "postcss": "8.5",
     "tailwind-merge": "^2.6.1",

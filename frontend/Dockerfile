@@ -1,8 +1,8 @@
 # =============================================================================
-# 前端 Docker 镜像：uni-app H5（Vue3 + Vite）→ nginx 静态服务
+# 前端 Docker 镜像：Vue3 + Vite（纯 Web）→ nginx 静态服务
 #
 # 多阶段构建：
-#   Stage 1 (build)  : Node 20 构建 uni-app H5，产物在 dist/build/h5/
+#   Stage 1 (build)  : Node 20 执行 vite build，产物在 dist/
 #   Stage 2 (runtime): nginx Alpine 提供静态文件 + /api 反向代理到 backend
 # =============================================================================
 
@@ -20,6 +20,6 @@ RUN npm run build
 
 # ---- 运行阶段 ----
 FROM nginx:alpine
-COPY --from=build /app/dist/build/h5 /usr/share/nginx/html
+COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

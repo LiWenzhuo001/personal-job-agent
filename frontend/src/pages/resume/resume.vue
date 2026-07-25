@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import Icon from '../../components/Icon.vue'
 import ResumeGenerator from '../../components/ResumeGenerator.vue'
 
-const goChat = () => uni.switchTab({ url: '/pages/chat/chat' })
+const router = useRouter()
+const goChat = () => router.push('/chat')
 </script>
 
 <template>

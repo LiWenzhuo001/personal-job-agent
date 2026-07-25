@@ -187,13 +187,28 @@ body {
 .chat-md td { border: 1px solid rgba(23, 23, 28, 0.1); padding: 7px 12px; text-align: left; }
 .chat-md th { background: #f4f4f5; font-weight: 600; }
 
-/* ===== uni-app 将 <input> 编译为 <uni-input>，内部 .uni-input-input 默认高度 0，导致无法聚焦/输入。显式给高度。 ===== */
-uni-input { display: block; }
-.uni-input-input {
-  width: 100% !important;
-  min-height: 22px !important;
+/* ===== 全局轻提示：ink 色药丸，bottom 避开 tabBar（手写 CSS，Tailwind JIT 扫不到运行时 DOM） ===== */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 88px;
+  z-index: 60;
+  transform: translate(-50%, 8px);
+  max-width: 80vw;
+  padding: 9px 18px;
+  border-radius: 9999px;
+  background: #17171c;
+  color: #fff;
+  font-size: 13px;
   line-height: 1.5;
-  font-size: 14px;
+  box-shadow: 0 8px 24px -8px rgba(23, 23, 28, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.app-toast--show {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 /* ===== 思考中动态圆点 ===== */

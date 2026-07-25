@@ -4,6 +4,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import Icon from './Icon.vue'
 import { streamChat, createSession, getMessages, exportResume } from '../api/client'
+import { showToast, copyText } from '../utils/toast'
 
 const props = withDefaults(defineProps<{ role: string; suggestions?: string[] }>(), {
   suggestions: () => [],
@@ -55,7 +56,7 @@ const renderMd = (text: string) => {
 
 // 恢复上次会话；没有则新建
 const ensureSession = async () => {
-  const saved = uni.getStorageSync(STORAGE_KEY)
+  const saved = localStorage.getItem(STORAGE_KEY)
   if (saved) {
     sessionId.value = saved
     try {
@@ -74,7 +75,7 @@ const ensureSession = async () => {
   }
   const { data } = await createSession()
   sessionId.value = data.id
-  uni.setStorageSync(STORAGE_KEY, data.id)
+  localStorage.setItem(STORAGE_KEY, data.id)
 }
 
 const send = () => {
@@ -97,7 +98,7 @@ const send = () => {
     {
       onSession: (id) => {
         sessionId.value = id
-        uni.setStorageSync(STORAGE_KEY, id)
+        localStorage.setItem(STORAGE_KEY, id)
       },
       onSources: (s) => (messages.value[aiIndex].sources = s),
       onToken: (t) => {
@@ -162,19 +163,17 @@ const doExport = async (m: any, i: number, format: 'docx' | 'pdf') => {
         : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     downloadArrayBuffer(buf, `${m.artifact.title || '简历'}.${format}`, mime)
   } catch (e: any) {
-    uni.showToast({ title: e?.message || '导出失败', icon: 'none' })
+    showToast(e?.message || '导出失败')
   } finally {
     exporting.value[i] = false
   }
 }
 
-const copyArtifact = (m: any) => {
+const copyArtifact = async (m: any) => {
   const text = m.artifact?.markdown || ''
   if (!text) return
-  uni.setClipboardData({
-    data: text,
-    success: () => uni.showToast({ title: '已复制 Markdown', icon: 'none' }),
-  })
+  await copyText(text)
+  showToast('已复制 Markdown')
 }
 
 const stop = () => {
