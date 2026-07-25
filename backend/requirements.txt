@@ -8,15 +8,16 @@ python-multipart==0.0.9
 # LangChain stack (agent / RAG development)
 langchain==0.3.7
 langchain-openai==0.2.5
-langchain-chroma==0.1.4
 langchain-text-splitters==0.3.2
 langchain-community==0.3.5
 
-# Vector store (version managed by langchain-chroma)
-# chromadb is pulled in automatically by langchain-chroma
+# Vector store: PostgreSQL + pgvector（向量 + 关系单库统一）
+pgvector==0.3.1
+psycopg2-binary==2.9.10
 
 # Local embedding (optional: set EMBEDDING_PROVIDER=local)
 sentence-transformers==2.7.0
+langchain-huggingface==0.1.2
 
 # Document parsing
 pypdf==4.3.1
@@ -25,3 +26,8 @@ docx2txt==0.8
 
 # Resume export
 reportlab==4.2.2
+
+# ===== 关系型 + 向量数据库（PostgreSQL + pgvector）=====
+# SQLAlchemy 2.x ORM + psycopg2 驱动
+# 注意：langchain-community 0.3.5 约束 SQLAlchemy<2.0.36，故固定 2.0.35
+sqlalchemy==2.0.35

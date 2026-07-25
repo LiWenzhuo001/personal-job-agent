@@ -1,29 +1,29 @@
 <script setup lang="ts">
-import { Briefcase, GraduationCap } from 'lucide-vue-next'
+import Icon from './Icon.vue'
 
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits(['update:modelValue'])
 
 const options = [
-  { value: 'project_manager', label: '项目经理', icon: Briefcase },
-  { value: 'student', label: '大学生', icon: GraduationCap },
+  { value: 'project_manager', label: '项目经理', icon: 'briefcase' },
+  { value: 'student', label: '大学生', icon: 'graduation' },
 ]
 </script>
 
 <template>
-  <div class="inline-flex p-1 rounded-full glass-strong shadow-sm">
+  <div class="inline-flex items-center p-1 rounded-full bg-white ring-1 ring-black/[0.07] shadow-card">
     <button
       v-for="o in options"
       :key="o.value"
       @click="emit('update:modelValue', o.value)"
       :class="[
-        'flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium transition-all duration-200',
+        'flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-all duration-300 cursor-pointer',
         modelValue === o.value
-          ? 'bg-brand-600 text-white shadow-md'
-          : 'text-slate-500 hover:text-slate-700',
+          ? 'bg-gradient-to-r from-brand-600 to-violet-600 text-white shadow-glow'
+          : 'text-ink-mute hover:text-ink',
       ]"
     >
-      <component :is="o.icon" :size="16" />
+      <Icon :name="o.icon" :size="14" />
       {{ o.label }}
     </button>
   </div>

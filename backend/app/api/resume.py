@@ -2,7 +2,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.models.schemas import ResumeRequest
+from app.models.schemas import ResumeRequest, ResumeExportRequest
 from app.services import resume_service
 
 router = APIRouter()
@@ -18,9 +18,11 @@ async def generate(req: ResumeRequest):
 
 
 @router.post("/resume/export")
-async def export_resume(req: ResumeRequest, format: str = "docx"):
+async def export_resume(req: ResumeExportRequest, format: str = "docx"):
+    if not req.markdown or not req.markdown.strip():
+        raise HTTPException(status_code=400, detail="markdown 内容为空，无法导出")
     try:
-        md = resume_service.generate_resume(req)
+        md = req.markdown
         if format == "pdf":
             buf = resume_service.export_pdf(md)
             media = "application/pdf"

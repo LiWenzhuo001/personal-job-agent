@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { marked } from 'marked'
-import { Sparkles, Download, Loader2, X } from 'lucide-vue-next'
+import DOMPurify from 'dompurify'
+import Icon from './Icon.vue'
 import { generateResume, exportResume } from '../api/client'
 
 const form = ref({
@@ -27,10 +28,9 @@ const generate = async () => {
   generating.value = true
   try {
     const { data } = await generateResume(form.value)
-    markdown.value = data.data.markdown
-  } catch (err) {
-    console.error(err)
-    alert('简历生成失败，请检查后端服务与知识库是否已上传资料')
+    markdown.value = data.markdown
+  } catch (err: any) {
+    uni.showToast({ title: '简历生成失败，请检查后端与知识库', icon: 'none' })
   } finally {
     generating.value = false
   }
@@ -39,63 +39,60 @@ const generate = async () => {
 const exportFile = async (fmt: 'docx' | 'pdf') => {
   if (!markdown.value) return
   try {
-    const res = await exportResume(form.value, fmt)
-    const blob = new Blob([res.data])
+    const buf = await exportResume({ markdown: markdown.value, target_role: form.value.target_role }, fmt)
+    const blob = new Blob([buf], { type: fmt === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
     a.download = `简历_${form.value.target_role}.${fmt}`
     a.click()
     URL.revokeObjectURL(url)
-  } catch (err) {
-    console.error(err)
-    alert('导出失败，请重试')
+  } catch (err: any) {
+    uni.showToast({ title: '导出失败，请重试', icon: 'none' })
   }
 }
 
-const rendered = () => (markdown.value ? (marked(markdown.value) as string) : '')
+const rendered = () => (markdown.value ? DOMPurify.sanitize(marked(markdown.value) as string, { USE_PROFILES: { html: true } }) : '')
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto p-4 grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-4 h-full">
-    <!-- 表单 -->
-    <div class="glass-strong rounded-2xl p-5 shadow-sm flex flex-col gap-4 h-fit">
-      <div class="flex items-center gap-2 text-brand-600">
-        <Sparkles :size="18" />
-        <h2 class="text-base font-semibold text-slate-700">简历生成</h2>
+  <div class="max-w-6xl mx-auto p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5 h-full">
+    <!-- ===== 表单 ===== -->
+    <div class="surface-pop p-6 flex flex-col gap-5 h-fit animate-fadeIn">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-faint flex items-center gap-1.5">
+          <Icon name="sparkles" :size="13" class="text-brand-500" /> 定制简历
+        </p>
+        <h2 class="mt-1.5 font-display text-xl font-bold text-ink">面向目标岗位，量身生成</h2>
       </div>
 
       <div>
-        <label class="text-sm text-slate-500">目标岗位 *</label>
+        <label class="text-xs font-medium text-ink-mute">目标岗位 <span class="text-brand-600">*</span></label>
         <input
           v-model="form.target_role"
           type="text"
           placeholder="如：高级项目经理 / 后端开发实习生"
-          class="mt-1 w-full px-3 py-2.5 rounded-xl bg-white/80 border border-white/60 outline-none focus:ring-2 focus:ring-brand-400 text-sm"
+          class="field mt-1.5"
         />
       </div>
 
       <div>
-        <label class="text-sm text-slate-500">目标公司</label>
+        <label class="text-xs font-medium text-ink-mute">目标公司</label>
         <input
           v-model="form.target_company"
           type="text"
           placeholder="如：字节跳动 / 留空则通用"
-          class="mt-1 w-full px-3 py-2.5 rounded-xl bg-white/80 border border-white/60 outline-none focus:ring-2 focus:ring-brand-400 text-sm"
+          class="field mt-1.5"
         />
       </div>
 
       <div>
-        <label class="text-sm text-slate-500">强调技能（可选）</label>
-        <div class="mt-1 flex flex-wrap gap-1.5">
-          <span
-            v-for="s in form.emphasize_skills"
-            :key="s"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-50 text-brand-600 text-xs"
-          >
+        <label class="text-xs font-medium text-ink-mute">强调技能（可选）</label>
+        <div v-if="form.emphasize_skills.length" class="mt-2 flex flex-wrap gap-1.5">
+          <span v-for="s in form.emphasize_skills" :key="s" class="chip">
             {{ s }}
-            <button @click="removeSkill(s)" class="hover:text-brand-700 cursor-pointer">
-              <X :size="12" />
+            <button @click="removeSkill(s)" class="hover:text-brand-900 transition cursor-pointer">
+              <Icon name="x" :size="11" />
             </button>
           </span>
         </div>
@@ -104,43 +101,47 @@ const rendered = () => (markdown.value ? (marked(markdown.value) as string) : ''
           @keyup.enter="addSkill"
           type="text"
           placeholder="输入技能后回车添加"
-          class="mt-2 w-full px-3 py-2 rounded-xl bg-white/80 border border-white/60 outline-none focus:ring-2 focus:ring-brand-400 text-sm"
+          class="field mt-2"
         />
       </div>
 
       <button
         @click="generate"
         :disabled="generating || !form.target_role"
-        class="mt-1 w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-medium shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+        class="btn-primary w-full py-3 text-sm"
       >
-        <Loader2 v-if="generating" :size="16" class="animate-spin" />
-        <Sparkles v-else :size="16" />
-        {{ generating ? '生成中…' : '生成简历' }}
+        <Icon v-if="generating" name="loader" :size="15" />
+        <Icon v-else name="sparkles" :size="15" />
+        {{ generating ? '正在撰写…' : '生成简历' }}
       </button>
 
-      <button
-        v-if="markdown"
-        @click="exportFile('docx')"
-        class="w-full py-2.5 rounded-xl bg-white/70 hover:bg-white border border-white/60 text-slate-600 text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
-      >
-        <Download :size="16" /> 导出 Word
-      </button>
-      <button
-        v-if="markdown"
-        @click="exportFile('pdf')"
-        class="w-full py-2.5 rounded-xl bg-white/70 hover:bg-white border border-white/60 text-slate-600 text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
-      >
-        <Download :size="16" /> 导出 PDF
-      </button>
+      <div v-if="markdown" class="grid grid-cols-2 gap-2">
+        <button @click="exportFile('docx')" class="btn-ghost py-2.5 text-[13px]">
+          <Icon name="download" :size="14" /> Word
+        </button>
+        <button @click="exportFile('pdf')" class="btn-ghost py-2.5 text-[13px]">
+          <Icon name="download" :size="14" /> PDF
+        </button>
+      </div>
     </div>
 
-    <!-- 预览 -->
-    <div class="glass-strong rounded-2xl p-6 shadow-sm overflow-y-auto scroll-thin min-h-[60vh]">
-      <div v-if="!markdown" class="h-full flex flex-col items-center justify-center text-center text-slate-400">
-        <Sparkles :size="28" class="animate-floaty" />
-        <p class="mt-3 text-sm">填写左侧信息并点击「生成简历」，<br />我将基于你的知识库量身定制一份简历</p>
+    <!-- ===== A4 预览 ===== -->
+    <div class="min-h-[60vh] overflow-y-auto scroll-thin rounded-2xl">
+      <div v-if="!markdown" class="h-full min-h-[60vh] flex flex-col items-center justify-center text-center animate-fadeIn">
+        <div class="relative">
+          <div class="absolute -inset-5 rounded-full bg-gradient-to-br from-brand-400/25 to-violet-500/25 blur-2xl animate-pulseSoft"></div>
+          <div class="relative w-14 h-14 rounded-2xl bg-white ring-1 ring-black/[0.06] shadow-pop flex items-center justify-center text-brand-600 animate-floaty">
+            <Icon name="file-text" :size="24" />
+          </div>
+        </div>
+        <p class="mt-5 font-display text-lg font-bold text-ink">简历预览</p>
+        <p class="mt-1.5 text-[13px] leading-6 text-ink-mute">
+          填写左侧信息并点击「生成简历」<br />我将基于你的知识库量身定制
+        </p>
       </div>
-      <div v-else class="resume-md text-slate-700" v-html="rendered()"></div>
+      <div v-else class="mx-auto max-w-[760px] bg-white rounded-xl ring-1 ring-black/[0.06] shadow-doc px-10 sm:px-14 py-12 animate-fadeIn">
+        <div class="resume-md text-[13.5px] text-ink-soft" v-html="rendered()"></div>
+      </div>
     </div>
   </div>
 </template>

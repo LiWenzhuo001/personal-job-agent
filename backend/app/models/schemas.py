@@ -1,3 +1,12 @@
+"""Pydantic 请求/响应模型——前后端数据契约。
+
+所有 API 入参与出参均在此定义，包括：
+- ChatRequest / ChatResponse：问答请求与响应
+- KBFileInfo：知识库文件信息
+- ResumeRequest / ResumeResponse：简历生成
+- ResumeExportRequest：简历导出
+"""
+
 from typing import List, Optional, Literal
 from pydantic import BaseModel
 
@@ -7,6 +16,7 @@ class ChatRequest(BaseModel):
     message: str
     role: Literal["project_manager", "student"] = "project_manager"
     history: Optional[List[dict]] = None  # [{"role": "user/assistant", "content": ""}]
+    session_id: Optional[str] = None  # 会话 ID，不传则服务端新建
 
 
 class SourceDoc(BaseModel):
@@ -41,3 +51,9 @@ class ResumeRequest(BaseModel):
 
 class ResumeResponse(BaseModel):
     markdown: str
+
+
+class ResumeExportRequest(BaseModel):
+    """导出请求：直接传入已生成的 markdown，不再重新调用 LLM。"""
+    markdown: str
+    target_role: str = "简历"

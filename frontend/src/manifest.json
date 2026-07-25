@@ -1,0 +1,28 @@
+{
+  "name": "个人求职 Agent",
+  "appid": "",
+  "description": "基于个人知识库的求职问答 / 简历生成助手",
+  "versionName": "1.1.0",
+  "versionCode": "110",
+  "transformPx": false,
+  "app-plus": {
+    "usingComponents": true
+  },
+  "h5": {
+    "router": {
+      "mode": "history"
+    },
+    "devServer": {
+      "port": 5173
+    },
+    "title": "个人求职 Agent",
+    "theme": "light"
+  },
+  "quickapp": {},
+  "mp-weixin": {
+    "appid": "",
+    "setting": {
+      "urlCheck": false
+    }
+  }
+}

@@ -1,34 +1,48 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { UploadCloud, FileText, Trash2, FolderOpen } from 'lucide-vue-next'
+import { ref, onMounted, computed } from 'vue'
+import Icon from './Icon.vue'
 import { uploadKB, listKB, deleteKB } from '../api/client'
 
-const files = ref<any[]>([])
+interface KBFile {
+  id: string
+  filename: string
+  filetype: string
+  size: number
+  chunks: number
+  created_at: string
+}
+
+const files = ref<KBFile[]>([])
 const uploading = ref(false)
-const fileInput = ref<HTMLInputElement>()
 
 const load = async () => {
   const { data } = await listKB()
-  files.value = data.data || []
+  files.value = data || []
 }
 
-const onPick = () => fileInput.value?.click()
+const totalChunks = computed(() => files.value.reduce((n, f) => n + (f.chunks || 0), 0))
 
-const onUpload = async (e: Event) => {
-  const f = (e.target as HTMLInputElement).files?.[0]
-  if (!f) return
-  uploading.value = true
-  try {
-    await uploadKB(f)
-    await load()
-  } catch (err: any) {
-    console.error(err)
-    const detail = err?.response?.data?.detail || err?.message || '未知错误'
-    alert(`上传失败：${detail}`)
-  } finally {
-    uploading.value = false
-    ;(e.target as HTMLInputElement).value = ''
-  }
+const onPick = () => {
+  // uni.chooseFile 在 H5 下弹出系统文件选择框
+  uni.chooseFile({
+    count: 1,
+    extension: ['.pdf', '.docx', '.txt', '.md'],
+    success: async (res: any) => {
+      const f = res.tempFiles?.[0] || res.tempFilePaths?.[0]
+      if (!f) return
+      uploading.value = true
+      try {
+        // H5: tempFiles[i].path 为本地路径；小程序需用 tempFilePaths
+        const filePath = f.path || res.tempFilePaths[0]
+        await uploadKB(filePath)
+        await load()
+      } catch (err: any) {
+        uni.showToast({ title: `上传失败：${err?.message || '未知错误'}`, icon: 'none' })
+      } finally {
+        uploading.value = false
+      }
+    },
+  })
 }
 
 const onDelete = async (id: string) => {
@@ -36,54 +50,58 @@ const onDelete = async (id: string) => {
   await load()
 }
 
+const extOf = (name: string) => (name.split('.').pop() || '').toUpperCase().slice(0, 4)
+
 onMounted(load)
 </script>
 
 <template>
   <div class="flex flex-col h-full">
-    <div class="flex items-center gap-2 mb-3">
-      <FolderOpen :size="18" class="text-brand-600" />
-      <h3 class="text-sm font-semibold text-slate-700">我的知识库</h3>
+    <div class="flex items-center justify-between mb-3">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-faint flex items-center gap-1.5">
+        <Icon name="folder-open" :size="13" class="text-brand-500" /> 我的知识库
+      </p>
+      <span v-if="files.length" class="chip !text-[10px]">{{ files.length }} 份 · {{ totalChunks }} 段</span>
     </div>
 
     <button
       @click="onPick"
       :disabled="uploading"
-      class="flex flex-col items-center justify-center gap-2 py-6 rounded-2xl border-2 border-dashed border-brand-300 text-brand-600 hover:bg-brand-50 transition duration-200 cursor-pointer"
+      class="group relative flex flex-col items-center justify-center gap-2 py-7 rounded-2xl border-[1.5px] border-dashed border-brand-300/80 bg-brand-50/40 text-brand-600 transition-all duration-300 hover:border-brand-500 hover:bg-brand-50 hover:shadow-glow cursor-pointer disabled:opacity-60"
     >
-      <UploadCloud :size="26" :class="uploading ? 'animate-pulse' : ''" />
-      <span class="text-sm font-medium">{{ uploading ? '解析入库中…' : '点击上传资料' }}</span>
-      <span class="text-xs text-slate-400">简历 / 项目经验 / 教育 / 技能证书</span>
+      <span class="w-10 h-10 rounded-xl bg-white ring-1 ring-brand-100 shadow-card flex items-center justify-center transition-transform duration-300 group-hover:-translate-y-0.5">
+        <Icon :name="uploading ? 'loader' : 'upload-cloud'" :size="20" />
+      </span>
+      <span class="text-[13px] font-medium">{{ uploading ? '解析入库中…' : '点击上传资料' }}</span>
+      <span class="text-[11px] text-ink-faint">简历 / 项目经验 / 教育 / 技能证书</span>
     </button>
-    <input
-      ref="fileInput"
-      type="file"
-      accept=".pdf,.docx,.txt,.md"
-      class="hidden"
-      @change="onUpload"
-    />
 
-    <div class="mt-3 flex-1 overflow-y-auto scroll-thin space-y-2">
+    <div class="mt-3 flex-1 overflow-y-auto scroll-thin space-y-1.5">
       <div
         v-for="f in files"
         :key="f.id"
-        class="group flex items-center gap-2 p-2 rounded-xl glass hover:shadow transition animate-fadeIn"
+        class="group flex items-center gap-2.5 rounded-xl bg-white/70 ring-1 ring-black/[0.05] px-3 py-2.5 transition-all duration-200 hover:bg-white hover:shadow-card animate-fadeIn"
       >
-        <FileText :size="16" class="text-brand-500 shrink-0" />
+        <span class="shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-brand-50 to-violet-50 ring-1 ring-brand-100/60 flex items-center justify-center text-[9px] font-bold text-brand-600 tracking-wide">
+          {{ extOf(f.filename) }}
+        </span>
         <div class="flex-1 min-w-0">
-          <p class="text-sm text-slate-700 truncate">{{ f.filename }}</p>
-          <p class="text-xs text-slate-400">{{ f.chunks }} 段 · {{ f.created_at }}</p>
+          <p class="text-[13px] font-medium text-ink truncate">{{ f.filename }}</p>
+          <p class="text-[11px] text-ink-faint mt-0.5">{{ f.chunks }} 段 · {{ f.created_at }}</p>
         </div>
         <button
           @click="onDelete(f.id)"
-          class="opacity-0 group-hover:opacity-100 text-rose-500 hover:text-rose-600 transition cursor-pointer"
+          class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-ink-faint opacity-0 group-hover:opacity-100 transition-all hover:bg-rose-50 hover:text-rose-500 cursor-pointer"
+          aria-label="删除"
         >
-          <Trash2 :size="15" />
+          <Icon name="trash" :size="14" />
         </button>
       </div>
-      <p v-if="!files.length" class="text-xs text-slate-400 text-center py-6">
-        暂无文档，上传后即可开始基于个人资料的对话
-      </p>
+      <div v-if="!files.length" class="rounded-2xl border-[1.5px] border-dashed border-black/[0.08] py-8 text-center">
+        <p class="text-xs text-ink-faint leading-5">
+          暂无文档<br />上传后即可开始基于个人资料的对话
+        </p>
+      </div>
     </div>
   </div>
 </template>

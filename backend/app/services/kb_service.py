@@ -1,5 +1,14 @@
+"""知识库服务——文档加载、文本切分、向量化入库、文件清单管理。
+
+核心流程：
+1. 上传文件 → 保存原文到 data/raw/（以 file_id 命名，避免文件名冲突）
+2. LangChain loader 按格式加载（PDF/DOCX/TXT/MD）
+3. RecursiveCharacterTextSplitter 按中文标点递归切分（chunk_size=500, overlap=50）
+4. 调用 rag.add_documents 写入 pgvector 的 embeddings 表
+5. 同时在 knowledge_files 表（PostgreSQL）记录文件清单
+"""
+
 import os
-import json
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -8,9 +17,11 @@ from langchain_community.document_loaders import PyPDFLoader, TextLoader, Docx2t
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.config import settings
-from app.core.rag import get_vectorstore
+from app.core.rag import add_documents
+from app.db import SessionLocal
+from app.db.models import KnowledgeFile
 
-INDEX_PATH = Path(settings.raw_dir) / "index.json"
+# 原始文件存储目录（backend/data/raw/）
 RAW_DIR = Path(settings.raw_dir)
 
 
@@ -26,23 +37,11 @@ def _load_documents(path: Path, ext: str):
     raise ValueError(f"不支持的文件类型：{ext}")
 
 
-# ---------- 文件索引管理 ----------
-def _read_index() -> dict:
-    if INDEX_PATH.exists():
-        return json.loads(INDEX_PATH.read_text(encoding="utf-8"))
-    return {"files": []}
-
-
-def _write_index(data: dict):
-    INDEX_PATH.parent.mkdir(parents=True, exist_ok=True)
-    INDEX_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-# ---------- 入库流程（LangChain 切分 + Chroma 持久化）----------
+# ---------- 入库流程（LangChain 切分 + pgvector 持久化 + Postgres 记录）----------
 def save_and_index(filename: str, content: bytes) -> dict:
     ext = os.path.splitext(filename)[1].lower()
     if ext not in (".pdf", ".docx", ".txt", ".md"):
-        raise ValueError("仅支持 PDF / Word(.docx) / TXT / MD 文件")
+        raise ValueError(f"不支持的文件类型：{ext}")
 
     file_id = uuid.uuid4().hex[:12]
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -60,7 +59,7 @@ def save_and_index(filename: str, content: bytes) -> dict:
         for d in chunks:
             d.metadata["source"] = filename
             d.metadata["file_id"] = file_id
-        get_vectorstore().add_documents(chunks)
+        add_documents(chunks)
     except Exception as e:
         save_path.unlink(missing_ok=True)
         raise e
@@ -73,27 +72,68 @@ def save_and_index(filename: str, content: bytes) -> dict:
         "chunks": len(chunks),
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
-    data = _read_index()
-    data["files"].append(info)
-    _write_index(data)
+
+    # 写入 Postgres（替代原 raw/index.json）
+    db = SessionLocal()
+    try:
+        db.add(
+            KnowledgeFile(
+                id=file_id,
+                filename=filename,
+                filetype=ext.lstrip("."),
+                size=len(content),
+                chunks=len(chunks),
+                status="indexed",
+                created_at=datetime.utcnow(),
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
     return info
 
 
 def list_files() -> list:
-    return _read_index().get("files", [])
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(KnowledgeFile)
+            .order_by(KnowledgeFile.created_at.desc())
+            .all()
+        )
+        return [
+            {
+                "id": r.id,
+                "filename": r.filename,
+                "filetype": r.filetype,
+                "size": r.size,
+                "chunks": r.chunks,
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M")
+                if r.created_at
+                else "",
+            }
+            for r in rows
+        ]
+    finally:
+        db.close()
 
 
 def delete_file(file_id: str) -> bool:
-    data = _read_index()
-    files = data.get("files", [])
-    target = next((f for f in files if f["id"] == file_id), None)
-    if not target:
-        return False
-    from app.core.rag import delete_by_source
+    db = SessionLocal()
+    try:
+        rec = (
+            db.query(KnowledgeFile).filter(KnowledgeFile.id == file_id).first()
+        )
+        if not rec:
+            return False
+        from app.core.rag import delete_by_file_id
 
-    delete_by_source(target["filename"])
-    for f in RAW_DIR.glob(f"{file_id}.*"):
-        f.unlink(missing_ok=True)
-    data["files"] = [f for f in files if f["id"] != file_id]
-    _write_index(data)
-    return True
+        delete_by_file_id(file_id)
+        for f in RAW_DIR.glob(f"{file_id}.*"):
+            f.unlink(missing_ok=True)
+        db.delete(rec)
+        db.commit()
+        return True
+    finally:
+        db.close()

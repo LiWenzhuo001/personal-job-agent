@@ -35,3 +35,10 @@ frontend/dist/
 
 # CodeBuddy 工作目录（项目内部数据，非代码）
 .codebuddy/
+
+# WorkBuddy 工作目录与学习记录（个人数据，非代码）
+.workbuddy/
+.learnings/
+
+# Vite 时间戳配置缓存（构建时自动生成，非代码）
+frontend/vite.config.ts.timestamp-*

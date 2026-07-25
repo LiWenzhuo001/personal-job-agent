@@ -1,12 +1,48 @@
 services:
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg16
+    container_name: job_agent_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-job_agent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-job_agent123}
+      POSTGRES_DB: ${POSTGRES_DB:-job_agent}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # 首次初始化时由超级用户执行，启用 vector 扩展
+      - ./backend/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-job_agent} -d ${POSTGRES_DB:-job_agent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build: ./backend
     ports:
       - "8000:8000"
     env_file:
       - ./backend/.env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-job_agent}
+      POSTGRES_USER: ${POSTGRES_USER:-job_agent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-job_agent123}
+      # huggingface.co 在当前网络不可达，走国内镜像做模型元数据检查/下载，
+      # 否则本地 embedding 模型每次加载都会对 HF 做 5 次指数退避重试（数分钟），
+      # 导致 nginx 120s 超时返回 504。
+      # 若模型已完整缓存且希望完全离线，可改为设置 HF_HUB_OFFLINE: "1"。
+      HF_ENDPOINT: https://hf-mirror.com
     volumes:
       - ./backend/data:/app/data
+      # 持久化 HuggingFace 模型缓存，避免重建容器后重新下载
+      - hf_cache:/root/.cache/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -16,3 +52,7 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  pg_data:
+  hf_cache:

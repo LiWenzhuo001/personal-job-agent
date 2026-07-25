@@ -1,10 +1,48 @@
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
-from app.core.rag import get_retriever
+from app.core.rag import get_retriever, similarity_search
 from app.core.llm import get_llm
-from app.core.roles import RESUME_INSTRUCTION
+from app.core.roles import RESUME_INSTRUCTION, RESUME_CHAT_INSTRUCTION
 from app.models.schemas import ResumeRequest
+
+
+# ---------- 对话内简历工具 ----------
+def retrieve_resume_docs(query: str, k: int = 12):
+    """为简历制作检索个人资料。
+
+    直接用用户原话（如"帮我生成一份简历"）做向量检索往往命中不了简历素材，
+    因此叠加"个人资料"关键词把检索拉向教育/项目/技能等背景片段，
+    并适当放大 k，尽量覆盖完整个人资料。
+
+    返回 langchain Document 列表（含 source/score/page 元数据）。
+    """
+    profile_hint = (
+        "个人信息 基本情况 教育背景 院校 专业 学历 项目经历 项目 实习经历 "
+        "工作经历 岗位职责 专业技能 技术栈 证书 荣誉 成果 量化"
+    )
+    enriched = f"{query} {profile_hint}"
+    return similarity_search(enriched, k=k)
+
+
+def generate_resume_markdown(instruction: str, docs, tone: str = "project_manager") -> str:
+    """依据自由形式的制作要求 + 检索到的资料，生成 Markdown 简历。
+
+    instruction：用户原始诉求（如"帮我生成一份面向阿里的 Java 后端简历"），
+                 由模型自行从中推断目标岗位/公司/需强调的技能。
+    docs：retrieve_resume_docs 的结果。
+    """
+    context = "\n\n".join(
+        f"【资料来源：{d.metadata.get('source', '未知')}】\n{d.page_content}" for d in docs
+    )
+    if not context.strip():
+        context = "（知识库暂无个人资料）"
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", RESUME_CHAT_INSTRUCTION),
+        ("human", "制作要求：{instruction}\n\n个人资料：\n{context}"),
+    ])
+    chain = prompt | get_llm(streaming=False, temperature=0.5) | StrOutputParser()
+    return chain.invoke({"instruction": instruction, "context": context})
 
 
 def generate_resume(req: ResumeRequest) -> str:
