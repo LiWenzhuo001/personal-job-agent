@@ -41,6 +41,17 @@ async def lifespan(app: FastAPI):
             print("[INFO] embedding 模型预热完成")
         except Exception as e:  # noqa: BLE001
             print(f"[WARNING] embedding 模型预热失败：{e}")
+
+    # 预热 cross-encoder 重排模型：首次启用会下载（走 HF_ENDPOINT 镜像）。
+    # 提前加载，避免首个检索请求被大模型下载阻塞；失败仅告警，不阻断启动。
+    if settings.enable_reranker:
+        try:
+            from app.core.rerank import get_reranker
+
+            await asyncio.to_thread(get_reranker)
+            print(f"[INFO] reranker 模型预热完成（{settings.reranker_model}）")
+        except Exception as e:  # noqa: BLE001
+            print(f"[WARNING] reranker 模型预热失败（检索将回退为重排关闭）：{e}")
     yield
 
 

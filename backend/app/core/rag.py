@@ -145,14 +145,18 @@ def _rrf_fuse(
 
 
 def similarity_search(query: str, k: int = None, filter_source: str = None) -> List[Document]:
-    """混合检索（向量 + 全文 + RRF 融合 + 阈值过滤）。
+    """混合检索（向量 + 全文 + RRF 融合 [+ cross-encoder 重排] + 阈值过滤）。
 
     当 settings.enable_hybrid_search 为 true 时执行混合检索，否则退化为纯向量检索。
     低于 settings.similarity_threshold 的结果会被过滤。
+    若 settings.enable_reranker 为 true，则用 cross-encoder 对候选重新打分排序。
     返回 langchain Document（page_content + metadata，含 score、page 等元数据）。
     """
     k = k or settings.top_k
     qvec = get_embeddings().embed_query(query)
+
+    # 需要重排时，候选池取大一点（reranker_candidate_n），否则直接取 k
+    pool_n = settings.reranker_candidate_n if settings.enable_reranker else k
 
     db = SessionLocal()
     try:
@@ -160,28 +164,36 @@ def similarity_search(query: str, k: int = None, filter_source: str = None) -> L
             cand_k = settings.hybrid_candidate_k
             vec_results = _vector_search(db, qvec, cand_k, filter_source)
             fts_results = _fts_search(db, query, cand_k, filter_source)
-            fused = _rrf_fuse(vec_results, fts_results, k, settings.rrf_k)
+            fused = _rrf_fuse(vec_results, fts_results, pool_n, settings.rrf_k)
             # fused score 是 RRF 分数，同时取向量相似度作为展示分数
             vec_score_map = {r.id: s for r, s in vec_results}
-            results = []
+            pool = []
             for row, _fused_score in fused:
                 vec_score = vec_score_map.get(row.id, 0.0)
                 if vec_score >= settings.similarity_threshold:
                     meta = _parse_meta(row)
                     meta["score"] = round(vec_score, 4)
-                    results.append(Document(page_content=row.content, metadata=meta))
+                    pool.append(Document(page_content=row.content, metadata=meta))
         else:
-            raw = _vector_search(db, qvec, k, filter_source)
-            results = []
+            raw = _vector_search(db, qvec, pool_n, filter_source)
+            pool = []
             for row, score in raw:
                 if score >= settings.similarity_threshold:
                     meta = _parse_meta(row)
                     meta["score"] = round(score, 4)
-                    results.append(Document(page_content=row.content, metadata=meta))
+                    pool.append(Document(page_content=row.content, metadata=meta))
     finally:
         db.close()
 
-    return results
+    # Cross-encoder 重排（可选）；失败时回退为 RRF/向量排序截断，不影响主流程
+    if settings.enable_reranker and pool:
+        try:
+            from app.core.rerank import rerank
+            return rerank(query, pool, k)
+        except Exception as e:  # noqa: BLE001
+            print(f"[WARNING] reranker 失败，回退为原始排序：{e}")
+
+    return pool[:k]
 
 
 class _PGVectorRetriever:

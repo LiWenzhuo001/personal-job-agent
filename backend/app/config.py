@@ -16,6 +16,18 @@ from dotenv import load_dotenv
 # 自动加载项目根目录下的 .env 文件
 load_dotenv()
 
+# 本地代理（如 Clash，127.0.0.1:7897）对 HF 大文件/重定向下载不稳定，会导致
+# 模型下载失败；而 hf-mirror 直连可用。这里让 HuggingFace 相关域名绕过代理，
+# 不影响 LLM 等其它请求（仅在系统已设置代理时才有意义）。
+_hf_bypass = (
+    "hf-mirror.com,huggingface.co,cdn-lfs.huggingface.co,cdn-lfs.hf-mirror.com,"
+    "xethub.hf.co,cas-bridge.xethub.hf.co,transfer.xethub.hf.co"
+)
+_existing_np = os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or ""
+_merged_np = ",".join(x for x in [_existing_np, _hf_bypass] if x)
+os.environ["NO_PROXY"] = _merged_np
+os.environ["no_proxy"] = _merged_np
+
 # backend/ 目录（config.py 位于 backend/app/config.py）
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -51,6 +63,14 @@ class Settings:
         self.rrf_k = int(os.getenv("RRF_K", "60"))
         # 混合检索时各路的候选数量（取 Top-N 做融合）
         self.hybrid_candidate_k = int(os.getenv("HYBRID_CANDIDATE_K", "20"))
+
+        # ===== Cross-encoder 重排（可选，默认开启）=====
+        # 在 RRF 融合/向量召回得到候选后，用 cross-encoder 对 (query, doc) 逐对重新打分排序。
+        self.enable_reranker = os.getenv("ENABLE_RERANKER", "true").lower() == "true"
+        # 中文场景常用 bge-reranker-base（约 400MB，本地 CPU 可跑）
+        self.reranker_model = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-base")
+        # 交给重排器的候选数量（>= top_k）
+        self.reranker_candidate_n = int(os.getenv("RERANKER_CANDIDATE_N", "20"))
 
         # 向量维度：必须与 EMBEDDING_MODEL 匹配！
         #   text-embedding-3-small = 1536
