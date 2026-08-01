@@ -28,6 +28,7 @@ class Embedding(Base):
     embedding = Column(Vector(settings.embed_dim), nullable=False)
     source = Column(String(255), nullable=False, index=True)  # 文件名
     file_id = Column(String(32), index=True)
+    user_id = Column(String(64), index=True, default="default")  # 多租户隔离
     meta_json = Column(Text)  # 其它 metadata 的 JSON 字符串
     # 全文检索向量（PostgreSQL 生成列，自动从 content 生成）
     search_vector = Column(
@@ -38,7 +39,11 @@ class Embedding(Base):
 
 
 class KnowledgeFile(Base):
-    """已上传并入库的知识库文件（替代原 raw/index.json）。"""
+    """已上传并入库的知识库文件（替代原 raw/index.json）。
+
+    status 状态机：pending（已落盘待索引）→ indexing（索引中）→ indexed（完成）/ failed（失败）。
+    error 记录失败原因（便于前端展示与排查）。
+    """
 
     __tablename__ = "knowledge_files"
 
@@ -47,7 +52,9 @@ class KnowledgeFile(Base):
     filetype = Column(String(16), default="")
     size = Column(Integer, default=0)
     chunks = Column(Integer, default=0)
-    status = Column(String(16), default="indexed")  # indexed | failed
+    status = Column(String(16), default="pending")  # pending|indexing|indexed|failed
+    error = Column(Text)  # 索引失败原因
+    user_id = Column(String(64), index=True, default="default")  # 多租户隔离
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -59,6 +66,7 @@ class ChatSession(Base):
     id = Column(String(32), primary_key=True)
     title = Column(String(255), default="新对话")
     role = Column(String(32), default="project_manager")
+    user_id = Column(String(64), index=True, default="default")  # 多租户隔离
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -1,7 +1,8 @@
 import os
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, BackgroundTasks, UploadFile, File, HTTPException
 
 from app.services import kb_service
+from app.core.metrics import metrics
 
 router = APIRouter()
 
@@ -17,7 +18,7 @@ ALLOWED_MIMES = {
 
 
 @router.post("/kb/upload")
-async def upload(file: UploadFile = File(...)):
+async def upload(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     # 1) 文件名与扩展名校验
     filename = file.filename or ""
     ext = os.path.splitext(filename)[1].lower()
@@ -45,23 +46,27 @@ async def upload(file: UploadFile = File(...)):
             detail=f"文件过大（{len(content) / 1024 / 1024:.1f} MB），上限 {MAX_UPLOAD_SIZE / 1024 / 1024:.0f} MB",
         )
 
+    # 4) 先落盘建 pending 记录并立即返回；索引放到后台任务执行
     try:
-        info = kb_service.save_and_index(filename, content)
-        return {"code": 0, "data": info}
+        info = await kb_service.create_pending_file(filename, content)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"解析失败：{e}")
+        raise HTTPException(status_code=500, detail=f"保存失败：{e}")
+
+    metrics.incr("kb_uploads")
+    background_tasks.add_task(kb_service.run_indexing, info["id"], filename, ext)
+    return {"code": 0, "data": info}
 
 
 @router.get("/kb/files")
 async def list_files():
-    return {"code": 0, "data": kb_service.list_files()}
+    return {"code": 0, "data": await kb_service.list_files()}
 
 
 @router.delete("/kb/files/{file_id}")
 async def delete_file(file_id: str):
-    ok = kb_service.delete_file(file_id)
+    ok = await kb_service.delete_file(file_id)
     if not ok:
         raise HTTPException(status_code=404, detail="文件不存在")
     return {"code": 0, "message": "已删除"}

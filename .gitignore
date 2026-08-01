@@ -13,6 +13,7 @@ venv/
 # 本地向量库与上传文件（含个人简历，切勿提交）
 backend/data/chroma/
 backend/data/raw/
+data/raw/
 
 # Node
 node_modules/

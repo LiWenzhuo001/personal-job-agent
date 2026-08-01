@@ -27,5 +27,7 @@ def get_embeddings():
                 model=settings.embedding_model,
                 api_key=settings.embedding_api_key,
                 base_url=settings.embedding_base_url,
+                timeout=settings.embedding_timeout,  # 单次请求超时（秒）
+                max_retries=settings.embedding_max_retries,  # 失败自动重试
             )
     return _instance

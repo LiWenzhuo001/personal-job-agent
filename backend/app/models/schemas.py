@@ -57,3 +57,14 @@ class ResumeExportRequest(BaseModel):
     """导出请求：直接传入已生成的 markdown，不再重新调用 LLM。"""
     markdown: str
     target_role: str = "简历"
+
+
+# ===== LangGraph 简历 Agent（检索→起草→事实核查→人工确认→定稿）=====
+class ResumeAgentRequest(BaseModel):
+    instruction: str  # 自由形式的制作要求，如"帮我生成一份面向阿里的 Java 后端简历"
+    role: Literal["project_manager", "student"] = "project_manager"
+
+
+class ResumeConfirmRequest(BaseModel):
+    thread_id: str  # start_resume_agent 返回的 thread_id
+    edited_markdown: str = ""  # 用户确认后的修改稿；留空表示直接采用草稿

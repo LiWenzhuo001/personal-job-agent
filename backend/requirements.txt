@@ -1,33 +1,49 @@
-# Web framework
-fastapi==0.111.0
-uvicorn[standard]==0.30.6
+# ===== Web 框架 =====
+fastapi==0.140.13
+uvicorn[standard]==0.52.0
 python-dotenv==1.0.1
-sse-starlette==2.1.3
-python-multipart==0.0.9
+sse-starlette==3.4.6
+python-multipart==0.0.32
 
-# LangChain stack (agent / RAG development)
-langchain==0.3.7
-langchain-openai==0.2.5
-langchain-text-splitters==0.3.2
-langchain-community==0.3.5
+# ===== LangChain v1 生态 =====
+# 说明：langchain 1.x 起核心在 langchain-core / langchain-classic / 各集成子包；
+# 本项目未用 langchain 元包的 agent API，故子包升级即可平滑迁移。
+langchain==1.3.14
+langchain-core==1.5.2
+langchain-classic==1.0.8
+langchain-openai==1.4.1
+langchain-community==0.4.2
+langchain-text-splitters==1.1.2
+langchain-huggingface==1.2.2
 
-# Vector store: PostgreSQL + pgvector（向量 + 关系单库统一）
+# ===== Agent 工作流（LangGraph）=====
+langgraph==1.2.9
+langgraph-checkpoint==4.1.1
+
+# ===== MCP（按需接入外部工具）=====
+mcp==2.0.0
+langchain-mcp-adapters==0.3.1
+
+# ===== 向量库 + 关系库（PostgreSQL + pgvector 单库统一）=====
 pgvector==0.3.1
-psycopg2-binary==2.9.10
+psycopg2-binary==2.9.10   # 同步驱动（兼容/工具脚本）
+asyncpg==0.31.0           # 异步驱动（主用）
 
-# Local embedding (optional: set EMBEDDING_PROVIDER=local)
+# ===== 本地 embedding / reranker =====
 sentence-transformers==2.7.0
-langchain-huggingface==0.1.2
+# torch CPU 版：Windows 本地用阿里云镜像的 cpu wheel（见 README），Docker 内自动装 CPU 版
 
-# Document parsing
+# ===== 文档解析 =====
 pypdf==4.3.1
 python-docx==1.1.0
 docx2txt==0.8
 
-# Resume export
+# ===== 简历导出 =====
 reportlab==4.2.2
 
-# ===== 关系型 + 向量数据库（PostgreSQL + pgvector）=====
-# SQLAlchemy 2.x ORM + psycopg2 驱动
-# 注意：langchain-community 0.3.5 约束 SQLAlchemy<2.0.36，故固定 2.0.35
+# ===== ORM =====
 sqlalchemy==2.0.35
+
+# ===== 测试 =====
+pytest==9.1.1
+pytest-asyncio==1.4.0

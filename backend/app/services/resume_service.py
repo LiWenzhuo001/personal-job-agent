@@ -1,3 +1,6 @@
+from typing import List
+
+from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
@@ -8,8 +11,8 @@ from app.models.schemas import ResumeRequest
 
 
 # ---------- 对话内简历工具 ----------
-def retrieve_resume_docs(query: str, k: int = 12):
-    """为简历制作检索个人资料。
+async def retrieve_resume_docs(query: str, k: int = 12):
+    """为简历制作检索个人资料（异步）。
 
     直接用用户原话（如"帮我生成一份简历"）做向量检索往往命中不了简历素材，
     因此叠加"个人资料"关键词把检索拉向教育/项目/技能等背景片段，
@@ -22,11 +25,11 @@ def retrieve_resume_docs(query: str, k: int = 12):
         "工作经历 岗位职责 专业技能 技术栈 证书 荣誉 成果 量化"
     )
     enriched = f"{query} {profile_hint}"
-    return similarity_search(enriched, k=k)
+    return await similarity_search(enriched, k=k)
 
 
-def generate_resume_markdown(instruction: str, docs, tone: str = "project_manager") -> str:
-    """依据自由形式的制作要求 + 检索到的资料，生成 Markdown 简历。
+async def generate_resume_markdown(instruction: str, docs, tone: str = "project_manager") -> str:
+    """依据自由形式的制作要求 + 检索到的资料，生成 Markdown 简历（异步）。
 
     instruction：用户原始诉求（如"帮我生成一份面向阿里的 Java 后端简历"），
                  由模型自行从中推断目标岗位/公司/需强调的技能。
@@ -42,11 +45,15 @@ def generate_resume_markdown(instruction: str, docs, tone: str = "project_manage
         ("human", "制作要求：{instruction}\n\n个人资料：\n{context}"),
     ])
     chain = prompt | get_llm(streaming=False, temperature=0.5) | StrOutputParser()
-    return chain.invoke({"instruction": instruction, "context": context})
+    return await chain.ainvoke({"instruction": instruction, "context": context})
 
 
-def generate_resume(req: ResumeRequest) -> str:
-    docs = get_retriever().invoke(f"{req.target_role} {req.target_company}")
+async def generate_resume(req: ResumeRequest):
+    """生成 Markdown 简历，并返回检索到的资料（供结构化解析与溯源）。
+
+    返回 (markdown: str, docs: List[Document])。
+    """
+    docs = await get_retriever().ainvoke(f"{req.target_role} {req.target_company}")
     context = "\n\n".join(
         f"【资料来源：{d.metadata.get('source', '未知')}】\n{d.page_content}" for d in docs
     )
@@ -64,12 +71,93 @@ def generate_resume(req: ResumeRequest) -> str:
          "个人资料：\n{context}"),
     ])
     chain = prompt | get_llm(streaming=False, temperature=0.5) | StrOutputParser()
-    return chain.invoke({
+    md = await chain.ainvoke({
         "target_role": req.target_role,
         "target_company": req.target_company or "未指定",
         "emphasize": emphasize,
         "context": context,
     })
+    return md, docs
+
+
+# ---------- Markdown -> 结构化 JSON（章节归类 + 来源溯源）----------
+# 章节标题命中下列关键词即归入对应类别；其余归入 other。
+SECTION_CATEGORIES: dict[str, List[str]] = {
+    "basic": ["基本信息", "个人信息", "基本情况", "个人概况", "简介", "个人总结"],
+    "education": ["教育背景", "教育经历", "学历", "教育"],
+    "skills": ["专业技能", "技能", "技术栈", "能力", "擅长"],
+    "projects": ["项目经历", "项目经验", "项目", "项目实践"],
+    "experience": ["实习经历", "工作经历", "实践经验", "工作/实习"],
+    "honors": ["荣誉", "奖项", "证书", "成果"],
+}
+
+
+def _categorize(heading: str) -> str:
+    for cat, keys in SECTION_CATEGORIES.items():
+        if any(k in heading for k in keys):
+            return cat
+    return "other"
+
+
+def build_structured_resume(markdown: str, docs: List[Document]) -> dict:
+    """将 Markdown 简历解析为结构化 JSON，并附带来源溯源。
+
+    结构：
+      {
+        "sections": [{"category","heading","bullets":[...],"paragraphs":[...]}],
+        "sources":  [{"source","score"}]   # 本次生成所依据的检索资料
+      }
+    sources 取本次检索到的资料（简历内容即基于此生成），作为整体溯源；
+    字段级归因由批次四的 LangGraph fact-check 节点进一步增强。
+    """
+    sources = []
+    seen = set()
+    for d in docs:
+        src = d.metadata.get("source", "未知")
+        if src not in seen:
+            seen.add(src)
+            sources.append({"source": src, "score": round(d.metadata.get("score", 0.0), 4)})
+
+    sections: List[dict] = []
+    cur: tuple[str, str] | None = None
+    buf: List[str] = []
+
+    def flush():
+        if cur is not None:
+            text = "\n".join(buf).strip()
+            if text:
+                bullets, paragraphs = [], []
+                for ln in text.splitlines():
+                    s = ln.strip()
+                    if s.startswith(("- ", "* ", "• ")):
+                        bullets.append(s[2:].strip())
+                    elif s:
+                        paragraphs.append(s)
+                sections.append({
+                    "category": cur[0],
+                    "heading": cur[1],
+                    "bullets": bullets,
+                    "paragraphs": paragraphs,
+                })
+
+    for line in markdown.splitlines():
+        if line.startswith("## "):
+            flush()
+            h = line[3:].strip()
+            cur = (_categorize(h), h)
+            buf = []
+        elif cur is not None:
+            buf.append(line)
+    flush()
+
+    if not sections:
+        sections.append({
+            "category": "other",
+            "heading": "简历",
+            "bullets": [],
+            "paragraphs": [markdown.strip()],
+        })
+    return {"sections": sections, "sources": sources}
 
 
 # ---------- 极简 Markdown -> Word / PDF 渲染 ----------

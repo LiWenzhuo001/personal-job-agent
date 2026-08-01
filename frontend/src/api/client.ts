@@ -39,6 +39,8 @@ export interface KBFileInfo {
   filetype: string
   size: number
   chunks: number
+  status?: 'pending' | 'indexing' | 'indexed' | 'failed'
+  error?: string | null
   created_at: string
 }
 

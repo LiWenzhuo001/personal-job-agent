@@ -1,0 +1,22 @@
+[
+  {
+    "query": "我熟悉哪些编程语言和技术栈？",
+    "expect_source": ["个人简历Java.pdf", "2023083208_李文卓PDF.pdf"]
+  },
+  {
+    "query": "我的教育背景和学历是什么？",
+    "expect_source": ["个人简历Java.pdf"]
+  },
+  {
+    "query": "我参与过哪些项目经历？",
+    "expect_source": ["2023083208_李文卓PDF.pdf", "个人简历Java.pdf"]
+  },
+  {
+    "query": "我获得过哪些荣誉或奖学金？",
+    "expect_source": ["个人简历Java.pdf"]
+  },
+  {
+    "query": "我掌握哪些专业技能和工具？",
+    "expect_source": ["个人简历Java.pdf", "2023083208_李文卓PDF.pdf"]
+  }
+]

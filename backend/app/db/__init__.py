@@ -1,85 +1,109 @@
-"""PostgreSQL + pgvector 数据层（SQLAlchemy 2.0 + psycopg2）。
+"""PostgreSQL + pgvector 异步数据层（SQLAlchemy 2.0 async + asyncpg）。
 
 提供：
-- engine / SessionLocal / Base
-- get_db 依赖（FastAPI 用）
-- init_db：启动等待 Postgres 就绪、启用 vector 扩展并建表
-"""
-import time
+- async_engine / AsyncSessionLocal / Base
+- get_db 依赖（FastAPI 用，AsyncSession）
+- init_db：启动等待 Postgres 就绪、启用 vector 扩展并建表（幂等）
 
-from sqlalchemy import create_engine, text
+说明：
+- 全部使用 SQLAlchemy 2.0 风格 select()/session.execute()，不再用 1.x 的 query()。
+- pgvector 的 Vector 列、cosine_distance 比较器、TSVECTOR 生成列在异步下同样可用。
+"""
+import asyncio
+
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.orm import declarative_base
 
 from app.config import settings
 
-# PostgreSQL 连接串（向量与业务数据共用同一库）
-DATABASE_URL = settings.database_url
+# 异步连接串（postgresql+asyncpg://...），向量与业务数据共用同一库
+ASYNC_DATABASE_URL = settings.async_database_url
 
-engine = create_engine(
-    DATABASE_URL,
+async_engine = create_async_engine(
+    ASYNC_DATABASE_URL,
     pool_pre_ping=True,  # 自动剔除失效连接
-    future=True,
 )
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+AsyncSessionLocal = async_sessionmaker(
+    bind=async_engine,
+    class_=AsyncSession,
+    expire_on_commit=False,  # 提交后对象仍可用，避免懒加载触发额外 IO
+    autoflush=False,
+)
+
 Base = declarative_base()
 
 # 确保模型被注册到 Base.metadata（必须在 Base 定义后导入）
 from app.db import models  # noqa: E402,F401
 
 
-def get_db():
-    """FastAPI 依赖：每次请求一个会话，结束自动关闭。"""
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+async def get_db():
+    """FastAPI 依赖：每次请求一个异步会话，结束自动关闭。"""
+    async with AsyncSessionLocal() as session:
+        yield session
 
 
-def init_db(max_retries: int = 30, retry_interval: float = 2.0) -> None:
+async def init_db(max_retries: int = 30, retry_interval: float = 2.0) -> None:
     """等待 Postgres 就绪并初始化（幂等）。
 
     1) 重试连接（docker-compose 中后端依赖 postgres 的 healthcheck，
        本地直接跑也可能遇到 Postgres 尚未就绪，这里做重试兜底）；
     2) 启用 pgvector 扩展（仅需一次；docker 环境下由 initdb 脚本预建）；
     3) 创建所有表；
-    4) 为 embeddings.embedding 建 HNSW 索引（加速余弦检索）。
+    4) 为 embeddings.embedding 建 HNSW 索引、为 search_vector 建 GIN 索引。
     """
     last_err: Exception | None = None
     for attempt in range(1, max_retries + 1):
         try:
-            conn = engine.connect()
-            conn.close()
+            async with async_engine.connect() as conn:
+                pass
             break
         except OperationalError as e:
             last_err = e
             if attempt < max_retries:
-                time.sleep(retry_interval)
+                await asyncio.sleep(retry_interval)
     else:
-        # 全部重试失败
         raise last_err  # type: ignore[misc]
 
     # 启用 pgvector 扩展（非超级用户无权限时跳过，依赖 initdb 脚本预建）
     try:
-        with engine.begin() as conn:
-            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        async with async_engine.begin() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     except Exception as e:  # noqa: BLE001
         print(f"[INFO] 跳过 CREATE EXTENSION vector（可能已由初始化脚本创建或无权限）：{e}")
 
-    Base.metadata.create_all(bind=engine)
+    # 建表（同步 DDL，经 run_sync 在异步连接上执行）
+    async with async_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        # 轻量"迁移"：给已存在的表补新增列（create_all 不会为已有表加列，幂等）
+        await conn.execute(
+            text("ALTER TABLE knowledge_files ADD COLUMN IF NOT EXISTS error TEXT")
+        )
+        # 多租户隔离列：补列 + 把历史 NULL 行归到默认用户（不影响旧数据可见性）
+        for tbl in ("embeddings", "knowledge_files", "chat_sessions"):
+            await conn.execute(
+                text(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS user_id VARCHAR(64)")
+            )
+            await conn.execute(
+                text(f"UPDATE {tbl} SET user_id = :u WHERE user_id IS NULL")
+                .bindparams(u=settings.default_user)
+            )
 
-    # HNSW 索引：余弦检索加速；维度固定时方可创建（已在 Embedding 模型声明）
-    with engine.begin() as conn:
-        conn.execute(
+    # HNSW 索引（余弦检索加速）+ GIN 索引（全文检索加速）
+    async with async_engine.begin() as conn:
+        await conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS embeddings_embedding_idx "
                 "ON embeddings USING hnsw (embedding vector_cosine_ops)"
             )
         )
-        # GIN 索引：全文检索加速（混合检索的关键词路径）
-        conn.execute(
+        await conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS embeddings_search_vector_idx "
                 "ON embeddings USING gin (search_vector)"
